@@ -2,19 +2,19 @@
   {
     "skenario": "1A. Input Normal (Ulasan Positif Multi-Aspek)",
     "input_yang_diuji": "Teks: \"Aplikasinya sangat pintar dan cepat, bahasa Indonesianya luwes membantu tugas coding kuliah saya!\" | Rating: Bintang 5 | App: ChatGPT",
-    "hasil_yang_keluar": "Status: SUCCESS | Prediksi Sentimen: Positif (Confidence: 94.1%) | Aspek Terdeteksi: [A1: Akurasi & Kecerdasan AI, A3: Performa, UI/UX & Server, A4: Bahasa Indonesia & Konteks Lokal] | Status Rating: ✅ KONSISTEN: Rating bintang (⭐ 5) selaras dengan isi ulasan teks. | Kata Kunci Pendorong: cepat (+0.37), tugas (+0.23), pintar (+0.18), dan cepat (+0.17)",
+    "hasil_yang_keluar": "Status: SUCCESS | Prediksi Sentimen: Positif (Confidence: 92.9%) | Aspek Terdeteksi: [A1: Akurasi & Kecerdasan AI, A3: Performa, UI/UX & Server, A4: Bahasa Indonesia & Konteks Lokal] | Status Rating: ✅ KONSISTEN: Rating bintang (⭐ 5) selaras dengan isi ulasan teks. | Kata Kunci Pendorong: cepat (+0.35), tugas (+0.22), pintar (+0.17), dan cepat (+0.16)",
     "sesuai_harapan": "Ya (100% Sesuai)"
   },
   {
     "skenario": "1B. Input Normal (Ulasan Keluhan Negatif)",
     "input_yang_diuji": "Teks: \"Server sibuk terus dan gagal login, padahal kuota gratisnya cepat habis harus bayar mahal.\" | Rating: Bintang 1 | App: DeepSeek",
-    "hasil_yang_keluar": "Status: SUCCESS | Prediksi Sentimen: Netral (Confidence: 54.2%) | Aspek Terdeteksi: [A2: Harga & Limitasi Kuota, A3: Performa, UI/UX & Server] | Status Rating: ✅ KONSISTEN: Rating bintang (⭐ 1) selaras dengan isi ulasan teks.",
+    "hasil_yang_keluar": "Status: SUCCESS | Prediksi Sentimen: Netral (Confidence: 54.1%) | Aspek Terdeteksi: [A2: Harga & Limitasi Kuota, A3: Performa, UI/UX & Server] | Status Rating: ✅ KONSISTEN: Rating bintang (⭐ 1) selaras dengan isi ulasan teks.",
     "sesuai_harapan": "Ya (100% Sesuai)"
   },
   {
     "skenario": "2A. Input Ekstrem (Slang Berat, Huruf Kapital & Paradoks Rating-Text Discrepancy)",
     "input_yang_diuji": "Teks: \"GUE KASIH BINTANG 5 BIAR DIBACA DEVELOPER!! Tolong dong apk makin update makin lemot bgt, mode live sering macet eror sendiri dan jawabannya ngawur ga nyambung!!\" | Rating: Bintang 5",
-    "hasil_yang_keluar": "Normalisasi Slang: \"saya kasih bintang 5 agar dibaca developer menolong dong aplikasi makin update makin lambat banget mode suara sering macet error sendiri dan jawabannya acau tidak tersambung\" | Prediksi Sentimen Teks: Negatif (Confidence: 75.2%) | Aspek: [A1: Akurasi & Kecerdasan AI, A3: Performa, UI/UX & Server] | Deteksi Anomali: ⚠️ DISCREPANCY TYPE-I TERDETEKSI: Rating Tinggi (⭐ 5), tetapi isi teks mengandung keluhan/sentimen negatif.",
+    "hasil_yang_keluar": "Normalisasi Slang: \"saya beri bintang 5 agar dibaca developer menolong dong aplikasi makin update makin lambat banget mode suara sering macet error sendiri dan jawabannya acau tidak tersambung\" | Prediksi Sentimen Teks: Negatif (Confidence: 78.6%) | Aspek: [A1: Akurasi & Kecerdasan AI, A3: Performa, UI/UX & Server] | Deteksi Anomali: ⚠️ DISCREPANCY TYPE-I TERDETEKSI: Rating Tinggi (⭐ 5), tetapi isi teks mengandung keluhan/sentimen negatif.",
     "sesuai_harapan": "Ya (Berhasil mendeteksi sentimen negatif sejati & memberi peringatan Discrepancy Type-I)"
   },
   {
