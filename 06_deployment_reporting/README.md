@@ -1,7 +1,7 @@
-# Bab 6 & 7: Laporan Akhir dan Materi Presentasi
+# Bab 6 & 7: Materi Presentasi dan Diagram Arsitektur
 
-Folder ini menyimpan dokumen hasil akhir kelompok (`682024046_KEL_DS`):
+Folder ini menyimpan dokumen presentasi dan diagram arsitektur kelompok (`Kelompok 2` — AM552 Data Science of IS):
 
-1. `682024046_KEL_DS_Laporan.docx`: Laporan lengkap proyek akhir mengikuti template 7 Bab mata kuliah AM552 - Data Science of IS.
+1. `../Laporan Project Akhir_Kelompok 2.docx`: Laporan proyek akhir lengkap (berada di direktori utama repositori).
 2. `682024046_KEL_DS_Presentasi.pdf` & `682024046_KEL_DS_Presentasi.pptx`: Slide presentasi kelompok.
-3. `figures/`: Tangkapan layar pengujian aplikasi web Streamlit.
+3. `figures/dslc_cycle_crisp_dm.png` & `figures/arsitektur_teknologi_prototipe.png`: Diagram siklus DSLC (CRISP-DM) dan arsitektur teknologi prototipe 5 lapisan.
