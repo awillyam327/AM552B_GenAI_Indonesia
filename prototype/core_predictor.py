@@ -79,14 +79,34 @@ NEGATION_WORDS = {"tidak", "tak", "bukan", "jangan", "kurang", "belum", "gak", "
 
 NEGATED_COMPLAIN_PHRASES = {
     "tidak menyesal", "tidak kecewa", "tidak rugi", "tidak jelek", "tidak buruk",
-    "tidak lambat", "tidak error", "tidak masalah", "tidak kendala", "tidak salah",
+    "tidak lambat", "tidak lemot", "tidak error", "tidak eror", "tidak macet",
+    "tidak lag", "tidak crash", "tidak masalah", "tidak kendala", "tidak salah",
+    "tidak ada iklan", "tanpa iklan", "bebas iklan", "tidak ribet", "tidak sulit",
+    "tidak susah", "tidak mahal", "tidak kaku", "tidak gagal", "tidak mengecewakan",
 }
 
 NEGATED_PRAISE_PHRASES = {
-    "tidak bagus", "tidak mantap", "tidak keren", "tidak membantu", "tidak puas",
-    "tidak suka", "tidak pintar", "tidak cerdas", "tidak cepat", "tidak mudah",
-    "tidak akurat", "tidak berguna", "tidak bermanfaat", "kurang bagus", "kurang akurat",
-    "kurang membantu", "kurang puas", "kurang pintar", "kurang cepat",
+    "tidak bagus", "tidak mantap", "tidak keren", "tidak membantu", "belum membantu",
+    "tidak puas", "tidak suka", "tidak pintar", "tidak cerdas", "tidak cepat",
+    "tidak mudah", "tidak akurat", "tidak berguna", "tidak bermanfaat", "tidak sesuai",
+    "tidak lengkap", "tidak memuaskan", "tidak stabil", "tidak nyaman", "tidak bekerja",
+    "tidak berfungsi", "tidak jalan", "tidak responsif", "tidak relevan", "tidak cocok",
+    "tidak layak", "kurang bagus", "kurang akurat", "kurang membantu", "kurang puas",
+    "kurang pintar", "kurang cepat", "kurang sesuai", "kurang lengkap", "kurang stabil",
+    "kurang nyaman", "kurang responsif",
+}
+
+# Frasa keluhan kontekstual (mencegah kata seperti 'cepat'/'mudah' terbaca positif saat menempel pada keluhan)
+CONTEXTUAL_NEGATIVE_PHRASES = {
+    "cepat habis", "cepat penuh", "cepat panas", "cepat keluar", "cepat error",
+    "cepat eror", "cepat boros", "cepat mati", "mudah error", "mudah eror",
+    "mudah crash", "mudah keluar", "mudah lupa", "server sibuk", "gagal login",
+    "gagal masuk", "tidak bisa masuk", "tidak bisa login", "tidak bisa dipakai",
+    "tidak bisa digunakan", "tidak bisa dibuka", "tidak tersambung", "tidak nyambung",
+    "force close", "keluar sendiri", "kuota habis", "limit habis", "batas habis",
+    "terlalu mahal", "harga mahal", "banyak iklan", "iklan terus", "loading lama",
+    "respon lama", "jawaban salah", "jawaban ngawur", "kena filter", "kena sensor",
+    "harus bayar", "harus membayar", "wajib bayar", "wajib membayar",
 }
 
 MAX_CHAR_LIMIT = 2000
@@ -331,6 +351,95 @@ def preprocess_text_indonesian(text, slang_dict=None, vocab_index=None, return_c
     return cleaned
 
 
+def _extract_lexical_signals(clean_text: str) -> Dict[str, Any]:
+    """Mengekstrak sinyal sentimen leksikal dan frasa kontekstual dari teks yang sudah dinormalisasi."""
+    tokens = clean_text.split()
+    token_set = set(tokens)
+    padded = f" {clean_text} "
+
+    negated_complain_hits = [p for p in NEGATED_COMPLAIN_PHRASES if f" {p} " in padded]
+    negated_praise_hits = [p for p in NEGATED_PRAISE_PHRASES if f" {p} " in padded]
+    ctx_neg_hits = [p for p in CONTEXTUAL_NEGATIVE_PHRASES if f" {p} " in padded]
+
+    pos_check_padded = padded
+    for p in ctx_neg_hits + negated_praise_hits:
+        pos_check_padded = pos_check_padded.replace(f" {p} ", " ")
+    effective_pos = set(pos_check_padded.split()).intersection(POS_PRAISE_WORDS)
+
+    neg_check_padded = padded
+    for p in negated_complain_hits:
+        neg_check_padded = neg_check_padded.replace(f" {p} ", " ")
+    effective_neg = set(neg_check_padded.split()).intersection(NEG_COMPLAIN_WORDS)
+
+    has_quota_complaint = (
+        len(token_set.intersection({"limit", "kuota", "batas", "token"})) > 0
+        and len(token_set.intersection({"sedikit", "dikit", "habis", "dibatasi", "mahal", "pelit", "kurang"})) > 0
+    )
+    neg_evidence = len(effective_neg) + len(ctx_neg_hits) + len(negated_praise_hits) + (1 if has_quota_complaint else 0)
+    pos_evidence = len(effective_pos) + len(negated_complain_hits)
+
+    return {
+        "tokens": tokens,
+        "token_set": token_set,
+        "negated_complain_hits": negated_complain_hits,
+        "negated_praise_hits": negated_praise_hits,
+        "ctx_neg_hits": ctx_neg_hits,
+        "effective_pos": effective_pos,
+        "effective_neg": effective_neg,
+        "has_quota_complaint": has_quota_complaint,
+        "has_negation": len(token_set.intersection(NEGATION_WORDS)) > 0,
+        "neg_evidence": neg_evidence,
+        "pos_evidence": pos_evidence,
+    }
+
+
+def calibrate_sentiment_prediction(
+    clean_text: str,
+    pred_raw: str,
+    probas: np.ndarray,
+    is_clause: bool = False,
+) -> Tuple[str, np.ndarray, Dict[str, Any]]:
+    """
+    Kalibrasi sentimen kontekstual berbasis frasa dan negasi untuk mengatasi bias TF-IDF unigram/bigram
+    pada keluhan tanpa pujian asli, frasa ambigu (mis. 'cepat habis'), serta negasi pujian/keluhan.
+    """
+    signals = _extract_lexical_signals(clean_text)
+    tokens = signals["tokens"]
+    neg_ev = signals["neg_evidence"]
+    pos_ev = signals["pos_evidence"]
+    has_neg_complain = len(signals["negated_complain_hits"]) > 0
+    has_neg_praise = len(signals["negated_praise_hits"]) > 0
+    has_quota = signals["has_quota_complaint"]
+
+    cal_probas = np.array(probas, dtype=float)
+    cal_pred = pred_raw
+
+    if has_neg_complain and neg_ev == 0:
+        if cal_pred != "2_Positive":
+            cal_pred = "2_Positive"
+            cal_probas = np.array([0.08, 0.07, 0.85], dtype=float)
+    elif (has_neg_praise or has_quota or neg_ev > 0) and pos_ev == 0:
+        if cal_pred != "0_Negative":
+            cal_pred = "0_Negative"
+            neg_conf = min(max(float(cal_probas[0]) + 0.45, 0.85), 0.96)
+            rem = 1.0 - neg_conf
+            cal_probas = np.array([neg_conf, round(rem * 0.45, 4), round(rem * 0.55, 4)], dtype=float)
+    elif not is_clause and len(tokens) <= 4 and neg_ev >= pos_ev and neg_ev > 0:
+        if cal_pred != "0_Negative":
+            cal_pred = "0_Negative"
+            neg_conf = min(max(float(cal_probas[0]) + 0.45, 0.85), 0.96)
+            rem = 1.0 - neg_conf
+            cal_probas = np.array([neg_conf, round(rem * 0.45, 4), round(rem * 0.55, 4)], dtype=float)
+    elif is_clause and pos_ev > 0 and neg_ev == 0:
+        if cal_pred != "2_Positive" and float(cal_probas[2]) >= 0.30:
+            cal_pred = "2_Positive"
+            pos_conf = min(max(float(cal_probas[2]) + 0.35, 0.78), 0.94)
+            rem = 1.0 - pos_conf
+            cal_probas = np.array([round(rem * 0.30, 4), round(rem * 0.70, 4), pos_conf], dtype=float)
+
+    return cal_pred, cal_probas, signals
+
+
 def analyze_aspects_and_discrepancy(raw_text, clean_text, star_rating=None, predicted_sentiment=None):
     """
     Mengekstrak 4 Aspek ABSA (A1..A4) beserta indikasi sentimen aspek dan
@@ -360,15 +469,11 @@ def analyze_aspects_and_discrepancy(raw_text, clean_text, star_rating=None, pred
             }
         )
 
-    # Deteksi Rating-Text Discrepancy
-    has_negated_complain = any(p in clean_text for p in NEGATED_COMPLAIN_PHRASES)
-    has_complaint = (
-        (len(token_set.intersection(NEG_COMPLAIN_WORDS)) > 0 and not has_negated_complain)
-        or ("tidak bisa" in clean_text)
-        or ("tidak tersambung" in clean_text)
-    )
-    has_praise = len(token_set.intersection(POS_PRAISE_WORDS)) > 0
-    has_negation = len(token_set.intersection(NEGATION_WORDS)) > 0
+    # Deteksi Rating-Text Discrepancy berbasis sinyal kontekstual
+    sig = _extract_lexical_signals(clean_text)
+    has_complaint = sig["neg_evidence"] > 0
+    has_praise = sig["pos_evidence"] > 0
+    has_negation = sig["has_negation"]
 
     discrepancy_status = "Tidak Berlaku (Rating bintang tidak diisi)"
     is_discrepancy = False
@@ -430,37 +535,7 @@ def score_clause_sentiment(
     """Memprediksi sentimen dan tingkat keyakinan pada satu klausa teks."""
     pred_raw = pipeline.predict([clause_clean])[0]
     probas = np.array(pipeline.predict_proba([clause_clean])[0], dtype=float)
-
-    tokens = clause_clean.split()
-    token_set = set(tokens)
-    neg_hits = token_set.intersection(NEG_COMPLAIN_WORDS)
-    pos_hits = token_set.intersection(POS_PRAISE_WORDS)
-    has_negated_complain = any(p in clause_clean for p in NEGATED_COMPLAIN_PHRASES)
-    has_negated_praise = any(p in clause_clean for p in NEGATED_PRAISE_PHRASES)
-
-    # Keluhan kuota sempit/dikit pada klausa A2
-    has_quota_complaint = (
-        len(token_set.intersection({"limit", "kuota", "batas", "token"})) > 0
-        and len(token_set.intersection({"sedikit", "dikit", "habis", "dibatasi", "mahal", "pelit", "kurang"})) > 0
-    )
-
-    if has_negated_complain and not has_negated_praise and len(neg_hits) <= 1:
-        pred_raw = "2_Positive"
-        probas = np.array([0.08, 0.07, 0.85], dtype=float)
-    elif has_negated_praise or has_quota_complaint or (
-        len(neg_hits) > 0 and len(pos_hits) == 0 and not has_negated_complain
-    ):
-        if pred_raw != "0_Negative":
-            pred_raw = "0_Negative"
-            neg_conf = min(max(float(probas[0]) + 0.50, 0.84), 0.95)
-            rem = 1.0 - neg_conf
-            probas = np.array([neg_conf, round(rem * 0.45, 4), round(rem * 0.55, 4)], dtype=float)
-    elif len(pos_hits) > 0 and len(neg_hits) == 0 and not has_negated_praise:
-        if pred_raw != "2_Positive" and float(probas[2]) >= 0.30:
-            pred_raw = "2_Positive"
-            pos_conf = min(max(float(probas[2]) + 0.35, 0.78), 0.94)
-            rem = 1.0 - pos_conf
-            probas = np.array([round(rem * 0.30, 4), round(rem * 0.70, 4), pos_conf], dtype=float)
+    pred_raw, probas, _ = calibrate_sentiment_prediction(clause_clean, pred_raw, probas, is_clause=True)
 
     pred_idx = list(classes).index(pred_raw)
     label = label_display_map.get(pred_raw, str(pred_raw))
@@ -629,31 +704,8 @@ def predict_single_review(
 
     pred_raw = pipeline.predict([clean_text])[0]
     probas = np.array(pipeline.predict_proba([clean_text])[0], dtype=float)
-
-    # Kalibrasi Leksikon untuk Ulasan Pendek / Kata Keluhan Tunggal (Mencegah Bias Intercept Mayoritas Positif)
-    token_set = set(clean_text.split())
-    neg_hits = token_set.intersection(NEG_COMPLAIN_WORDS)
-    pos_hits = token_set.intersection(POS_PRAISE_WORDS)
-    has_negated_complain = any(p in clean_text for p in NEGATED_COMPLAIN_PHRASES)
-    has_negated_praise = any(p in clean_text for p in NEGATED_PRAISE_PHRASES)
-
-    is_short_review = len(clean_text.split()) <= 4
-    pure_complaint = len(neg_hits) > 0 and len(pos_hits) == 0 and not has_negated_complain
-    short_complaint_dominant = is_short_review and len(neg_hits) >= len(pos_hits) and not has_negated_complain
-
-    if has_negated_complain and not has_negated_praise and len(neg_hits) <= 1:
-        # Contoh: "tidak menyesal", "tidak kecewa" -> Sentimen Positif
-        if pred_raw != "2_Positive":
-            pred_raw = "2_Positive"
-            probas = np.array([0.08, 0.07, 0.85], dtype=float)
-    elif has_negated_praise or pure_complaint or short_complaint_dominant:
-        # Contoh: "nyesel", "menyesal", "jelk", "bapuk", "goblok", "tidak bagus" -> Sentimen Negatif
-        if pred_raw != "0_Negative":
-            pred_raw = "0_Negative"
-            neg_conf = max(float(probas[0]) + 0.50, 0.86)
-            neg_conf = min(neg_conf, 0.96)
-            rem = 1.0 - neg_conf
-            probas = np.array([neg_conf, round(rem * 0.45, 4), round(rem * 0.55, 4)], dtype=float)
+    pred_raw, probas, sig = calibrate_sentiment_prediction(clean_text, pred_raw, probas, is_clause=False)
+    neg_hits = sig["effective_neg"]
 
     pred_idx = list(classes).index(pred_raw)
     confidence = float(probas[pred_idx])
@@ -742,8 +794,15 @@ def predict_batch_dataframe(df_input, text_col="content", score_col=None, artifa
     valid_preds = pipeline.predict(valid_texts)
     valid_probas = pipeline.predict_proba(valid_texts)
 
-    preds_raw[valid_mask] = [label_display_map.get(p, str(p)) for p in valid_preds]
-    confs[valid_mask] = np.round(np.max(valid_probas, axis=1), 4)
+    cal_preds = []
+    cal_confs = []
+    for c_txt, p_raw, prb in zip(valid_texts, valid_preds, valid_probas):
+        cp, cprb, _ = calibrate_sentiment_prediction(str(c_txt), p_raw, prb, is_clause=False)
+        cal_preds.append(label_display_map.get(cp, str(cp)))
+        cal_confs.append(round(float(np.max(cprb)), 4))
+
+    preds_raw[valid_mask] = cal_preds
+    confs[valid_mask] = cal_confs
 
     df_out["predicted_sentiment"] = preds_raw
     df_out["confidence"] = confs

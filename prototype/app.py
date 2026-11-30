@@ -709,7 +709,11 @@ def extract_batch_aspect_focus(df_res_neg: pd.DataFrame, pref: str) -> Tuple[str
     """Mengekstrak sub-isu perbaikan empiris dari ulasan negatif pada hasil prediksi batch CSV."""
     if df_res_neg.empty or pref not in ASPECT_SUBISSUE_CLUSTERS:
         return "", 0
-    text_col = "clean_text" if "clean_text" in df_res_neg.columns else ("raw_text" if "raw_text" in df_res_neg.columns else None)
+    text_col = (
+        "clean_content" if "clean_content" in df_res_neg.columns
+        else ("clean_text" if "clean_text" in df_res_neg.columns
+        else ("raw_text" if "raw_text" in df_res_neg.columns else None))
+    )
     if not text_col:
         return "", 0
 
