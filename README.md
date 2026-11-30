@@ -60,38 +60,27 @@ Penelitian ini menganalisis **71.221 ulasan unik** berbahasa Indonesia di Google
 │   ├── 03_Modeling_Tuning_dan_Evaluasi.ipynb          # Bab 4 & 5: Tuning 5-Fold, ROC/PR, XAI & Audit 6 Gerbang
 │   └── 04_Topic_Modeling_LDA_Clause_ABSA_dan_Verifikasi_Prototipe.ipynb
 │
-├── 01_business_understanding/
-│   └── project_charter_dan_definisi_aspek.md          # Rumusan masalah dan definisi 4 aspek ABSA
-│
 ├── 02_data_understanding/
-│   ├── run_initial_eda.py                             # Skrip EDA awal
-│   ├── eda_summary_report.md                          # Ringkasan eksplorasi data
-│   ├── analisis_keunggulan_microsoft_copilot.md       # Analisis bukti empiris keunggulan Microsoft Copilot
-│   └── figures/                                       # Grafik eksplorasi data
+│   ├── run_initial_eda.py                             # Skrip EDA awal & generator grafik pemahaman data
+│   └── figures/                                       # 5 grafik eksplorasi data (.png)
 │
 ├── 03_data_preparation/
-│   ├── slang_dictionary_id.json                       # Kamus normalisasi slang bahasa Indonesia (8.618 entri)
-│   ├── preprocessing_pipeline_template.py             # Modul pembersihan teks dan ekstraksi aspek
-│   └── sample_preprocessed_absa_1000.csv              # Sampel 1.000 baris hasil preprocessing
+│   └── slang_dictionary_id.json                       # Kamus normalisasi slang bahasa Indonesia (8.618 entri)
 │
 ├── 04_modeling/
 │   ├── train_sentiment_models.py                      # Pelatihan 4 model klasifikasi & ekspor .joblib
 │   ├── run_topic_modeling_experiment.py               # Eksperimen pemodelan topik LDA (K=3..8, optimal K=5)
 │   ├── topic_modeling_results.json                    # Hasil lengkap klaster topik LDA & matriks 8x5
-│   ├── topic_modeling_report.md                       # Ringkasan pemodelan topik LDA
-│   └── figures/                                       # Visualisasi topik LDA
+│   └── figures/                                       # Visualisasi topik LDA (.png)
 │
 ├── 05_evaluation/
 │   ├── metric_sanity_audit.py                         # Audit forensik 6 gerbang anti-leakage
 │   ├── audit_results.json                             # Hasil metrik audit dalam format JSON
-│   ├── metric_sanity_audit_report.md                  # Laporan audit metrik evaluasi
-│   ├── confident_errors_fp_fn.csv                     # Sampel kesalahan prediksi & discrepancy
-│   └── figures/                                       # Plot Confusion Matrix dan Feature Attribution
+│   ├── confident_errors_fp_fn.csv                     # 20 sampel Confident Errors & kasus discrepancy
+│   └── figures/                                       # Plot Confusion Matrix & Feature Attribution (.png)
 │
 ├── 06_deployment_reporting/
-│   ├── 682024046_KEL_DS_Presentasi.pdf                # Slide presentasi kelompok (PDF)
-│   ├── 682024046_KEL_DS_Presentasi.pptx               # Slide presentasi kelompok (PowerPoint)
-│   └── figures/                                       # Diagram DSLC & arsitektur teknologi prototipe
+│   └── figures/                                       # Diagram DSLC & arsitektur teknologi prototipe (.png)
 │
 ├── models/
 │   ├── genai_absa_pipeline.joblib                     # Artefak model terbaik (TF-IDF + Logistic Regression)
@@ -107,11 +96,8 @@ Penelitian ini menganalisis **71.221 ulasan unik** berbahasa Indonesia di Google
 │
 └── prototype/
     ├── app.py                                         # Aplikasi web Streamlit (5 menu interaktif)
-    ├── core_predictor.py                              # Mesin inferensi, koreksi typo, Clause-ABSA & XAI
+    ├── core_predictor.py                              # Mesin inferensi, kalibrasi kontekstual, Clause-ABSA & XAI
     ├── test_prototype_scenarios.py                    # Pengujian otomatis 7 skenario operasional
-    ├── test_scenarios_bab6_5_results.json             # Log hasil uji skenario (JSON)
-    ├── test_scenarios_bab6_5_results.md               # Ringkasan hasil uji skenario (Markdown)
-    ├── README_DEPLOY.md                               # Panduan menjalankan dan deploy Streamlit
     └── requirements.txt                               # Dependensi Streamlit Community Cloud
 ```
 

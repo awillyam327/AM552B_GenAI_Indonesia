@@ -1,7 +1,14 @@
-# Byte-compiled / optimized / DLL files
+# Byte-compiled / optimized / DLL / cache files
 __pycache__/
 *.py[cod]
 *$py.class
+.pytest_cache/
+*.log
+*.tmp
+
+# Local archives & temporary test files
+*.zip
+test_csv_*.csv
 
 # Microsoft Office temporary lock files
 ~$*.docx
