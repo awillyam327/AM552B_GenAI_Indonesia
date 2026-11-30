@@ -544,17 +544,161 @@ def render_date_range_selector(
     return final_start, final_end, is_subperiod
 
 
-def _priority_status(nss: float) -> str:
+ASPECT_SUBISSUE_CLUSTERS: Dict[str, List[Tuple[str, set]]] = {
+    "a1": [
+        ("kalibrasi filter/sensor percakapan ketat", {"filter", "sensor"}),
+        ("akurasi jawaban & pengurangan halusinasi/ngawur", {"salah", "bodoh", "ngawur", "acau", "halusinasi", "akurat", "akurasi", "jawaban", "informasi", "fakta"}),
+        ("daya ingat & relevansi konteks obrolan", {"lupa", "tersambung", "nyambung", "paham", "mengerti"}),
+        ("penalaran tugas, logika & bantuan coding", {"tugas", "skripsi", "coding", "matematika", "logika", "solusi", "penjelasan", "belajar"}),
+    ],
+    "a2": [
+        ("pengurangan iklan intrusif", {"iklan"}),
+        ("pelonggaran limit kuota pesan/token gratis", {"limit", "kuota", "batas", "dibatasi", "habis", "token", "koin", "gratis", "free"}),
+        ("penyesuaian harga & paket langganan Pro/Plus", {"mahal", "harga", "biaya", "bayar", "berbayar", "langganan", "berlangganan", "subscription", "premium", "pro", "plus"}),
+    ],
+    "a3": [
+        ("perbaikan regresi bug pasca-update", {"update", "versi", "bug"}),
+        ("evaluasi alur verifikasi usia/umur", {"verifikasi", "usia", "umur"}),
+        ("stabilitas kapasitas server sibuk & koneksi", {"server", "sibuk", "down", "jaringan", "koneksi"}),
+        ("optimasi kecepatan/loading, lag & crash/error", {"lambat", "lemot", "lelet", "loading", "macet", "crash", "keluar", "berat", "error", "eror"}),
+        ("perbaikan alur login & akses akun", {"login", "masuk", "akun"}),
+        ("peningkatan UI/UX & stabilitas mode suara/live", {"tampilan", "ui", "layar", "suara", "voice", "live"}),
+    ],
+    "a4": [
+        ("keluwesan alur percakapan & mode bicara", {"bicara", "percakapan", "ngobrol"}),
+        ("perbaikan gaya kalimat kaku & struktur kata", {"kaku", "kalimat", "kata", "baku", "gaul"}),
+        ("konsistensi lokalisasi Bahasa Indonesia (kurangi campur Inggris)", {"bahasa", "indonesia", "indo", "english", "inggris", "lokal"}),
+        ("akurasi terjemahan & pelafalan", {"terjemahan", "translate", "pelafalan", "logat", "aksen"}),
+    ],
+}
+
+
+def _format_top_subissues(counts: List[Tuple[str, int]], denom: int) -> Tuple[str, int]:
+    """Memformat maksimal 2 sub-isu keluhan paling dominan beserta persentase empirisnya."""
+    if denom <= 0:
+        return "", 0
+    ranked = sorted(((lbl, cnt) for lbl, cnt in counts if cnt > 0), key=lambda x: x[1], reverse=True)
+    if not ranked:
+        return "", denom
+    parts = [f"{lbl} ({round((cnt / denom) * 100)}%)" for lbl, cnt in ranked[:2]]
+    return " & ".join(parts), denom
+
+
+@st.cache_data(show_spinner=False)
+def get_empirical_negative_subissues_df() -> pd.DataFrame:
+    """Mengindeks sub-keluhan empiris (bintang <= 2) per aplikasi dan tanggal secara ringkas."""
+    if not os.path.exists(RAW_DATASET_PATH):
+        return pd.DataFrame()
+    df_raw = pd.read_csv(RAW_DATASET_PATH, usecols=["app_name", "content", "score", "at"])
+    neg = df_raw[df_raw["score"] <= 2].copy()
+    if neg.empty:
+        return pd.DataFrame()
+
+    slang_map = get_fresh_slang_dict()
+    neg["date_dt"] = pd.to_datetime(neg["at"], errors="coerce").dt.date
+
+    all_clusters: List[Tuple[str, int, set]] = [
+        (pref, idx, kws)
+        for pref, items in ASPECT_SUBISSUE_CLUSTERS.items()
+        for idx, (_, kws) in enumerate(items)
+    ]
+    cols_data: Dict[str, List[int]] = {f"{p}_{i}": [] for p, i, _ in all_clusters}
+    for pref in ASPECT_SUBISSUE_CLUSTERS:
+        cols_data[f"{pref}_any"] = []
+
+    for txt in neg["content"].fillna("").astype(str):
+        s = re.sub(r"(.)\1{2,}", r"\1\1", txt.lower())
+        tset = {slang_map.get(w, w) for w in re.findall(r"[a-z0-9]+", s)}
+        any_hits = {p: 0 for p in ASPECT_SUBISSUE_CLUSTERS}
+        for p, i, kws in all_clusters:
+            hit = 1 if (tset & kws) else 0
+            cols_data[f"{p}_{i}"].append(hit)
+            if hit:
+                any_hits[p] = 1
+        for p in ASPECT_SUBISSUE_CLUSTERS:
+            cols_data[f"{p}_any"].append(any_hits[p])
+
+    out = pd.DataFrame({
+        "app_name": neg["app_name"].astype(str).values,
+        "date_dt": neg["date_dt"].values,
+    })
+    for col_name, vals in cols_data.items():
+        out[col_name] = np.array(vals, dtype=np.int8)
+    return out
+
+
+def get_empirical_focus_by_aspect(
+    app_name: str,
+    start_d: Optional[date] = None,
+    end_d: Optional[date] = None,
+) -> Dict[str, Tuple[str, int]]:
+    """Mengambil 2 sub-isu perbaikan teratas secara empiris per aspek berdasarkan filter aktif."""
+    df_sub = get_empirical_negative_subissues_df()
+    if df_sub.empty:
+        return {}
+    mask = pd.Series(True, index=df_sub.index)
+    if app_name and app_name != "Semua Aplikasi":
+        mask &= (df_sub["app_name"] == app_name)
+    if start_d is not None:
+        mask &= (df_sub["date_dt"] >= start_d)
+    if end_d is not None:
+        mask &= (df_sub["date_dt"] <= end_d)
+    sub = df_sub[mask]
+    if sub.empty:
+        return {}
+
+    res: Dict[str, Tuple[str, int]] = {}
+    for pref, items in ASPECT_SUBISSUE_CLUSTERS.items():
+        denom = int(sub[f"{pref}_any"].sum())
+        counts = [(lbl, int(sub[f"{pref}_{idx}"].sum())) for idx, (lbl, _) in enumerate(items)]
+        res[pref] = _format_top_subissues(counts, denom)
+    return res
+
+
+def extract_batch_aspect_focus(df_res_neg: pd.DataFrame, pref: str) -> Tuple[str, int]:
+    """Mengekstrak sub-isu perbaikan empiris dari ulasan negatif pada hasil prediksi batch CSV."""
+    if df_res_neg.empty or pref not in ASPECT_SUBISSUE_CLUSTERS:
+        return "", 0
+    text_col = "clean_text" if "clean_text" in df_res_neg.columns else ("raw_text" if "raw_text" in df_res_neg.columns else None)
+    if not text_col:
+        return "", 0
+
+    items = ASPECT_SUBISSUE_CLUSTERS[pref]
+    counts_arr = [0] * len(items)
+    denom = 0
+    for txt in df_res_neg[text_col].fillna("").astype(str):
+        tset = set(re.findall(r"[a-z0-9]+", txt.lower()))
+        matched_any = False
+        for idx, (_, kws) in enumerate(items):
+            if tset & kws:
+                counts_arr[idx] += 1
+                matched_any = True
+        if matched_any:
+            denom += 1
+
+    counts = [(items[idx][0], counts_arr[idx]) for idx in range(len(items))]
+    return _format_top_subissues(counts, denom)
+
+
+def _priority_status(nss: float, focus_text: str = "", n_neg_evidence: int = 0) -> str:
     if nss < 0:
-        return "Prioritas Tinggi (Perlu Perbaikan)"
+        if focus_text:
+            return f"Prioritas Tinggi — Perbaiki: {focus_text}"
+        return "Prioritas Tinggi — Audit keluhan dominan pada aspek ini"
     if nss <= 30.0:
-        return "Perlu Dipantau"
-    return "Baik"
+        if focus_text:
+            return f"Perlu Dipantau — Optimasi: {focus_text}"
+        return "Perlu Dipantau — Tingkatkan konsistensi pengalaman pengguna"
+    if focus_text and n_neg_evidence > 0:
+        return f"Baik — Pertahankan (pantau minor: {focus_text})"
+    return "Baik — Pertahankan kualitas layanan"
 
 
 def compute_dashboard_period_tables(
     df_daily_sub: pd.DataFrame,
     priority_app: str = "Semua Aplikasi",
+    start_d: Optional[date] = None,
+    end_d: Optional[date] = None,
 ) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """Mengagregasi metrik rating, ABSA, dan prioritas perbaikan dari slice harian."""
     agg_cols = [
@@ -620,19 +764,21 @@ def compute_dashboard_period_tables(
         else df_daily_sub
     )
     prio_sums = df_prio_src[agg_cols].sum() if len(df_prio_src) > 0 else pd.Series(0, index=agg_cols)
+    focus_map = get_empirical_focus_by_aspect(priority_app, start_d=start_d, end_d=end_d)
     prio_rows = []
     for pref, _, _, full_label in ASPECT_META_DASHBOARD:
         cnt = int(prio_sums[f"{pref}_n"])
         pos_c = int(prio_sums[f"{pref}_pos"])
         neg_c = int(prio_sums[f"{pref}_neg"])
         nss = round(((pos_c - neg_c) / cnt) * 100.0, 1) if cnt > 0 else 0.0
+        focus_txt, n_ev = focus_map.get(pref, ("", 0))
         prio_rows.append({
             "Kategori Aspek ABSA": full_label,
             "Total Mention": cnt,
             "Positif": pos_c,
             "Negatif": neg_c,
             "Skor NSS (%)": nss,
-            "Prioritas Perbaikan": _priority_status(nss) if cnt > 0 else "Belum Ada Data",
+            "Prioritas Perbaikan": _priority_status(nss, focus_txt, n_ev) if cnt > 0 else "Belum Ada Data",
         })
     df_priority = pd.DataFrame(prio_rows).sort_values("Skor NSS (%)", ascending=True)
 
@@ -647,25 +793,27 @@ def compute_dashboard_period_tables(
 def compute_batch_absa_priority(df_res: pd.DataFrame) -> pd.DataFrame:
     """Menghitung skor NSS dan prioritas perbaikan per aspek ABSA dari hasil prediksi batch CSV."""
     aspect_cols = [
-        ("A1_Akurasi_Kecerdasan", "A1: Akurasi & Kecerdasan AI"),
-        ("A2_Harga_Kuota", "A2: Harga & Limitasi Kuota"),
-        ("A3_Performa_UI_Server", "A3: Performa, UI/UX & Server"),
-        ("A4_Bahasa_Indonesia", "A4: Bahasa Indonesia & Konteks Lokal"),
+        ("A1_Akurasi_Kecerdasan", "a1", "A1: Akurasi & Kecerdasan AI"),
+        ("A2_Harga_Kuota", "a2", "A2: Harga & Limitasi Kuota"),
+        ("A3_Performa_UI_Server", "a3", "A3: Performa, UI/UX & Server"),
+        ("A4_Bahasa_Indonesia", "a4", "A4: Bahasa Indonesia & Konteks Lokal"),
     ]
     rows = []
-    for col, label in aspect_cols:
+    for col, pref, label in aspect_cols:
         sub = df_res[df_res[col] == 1]
         cnt = len(sub)
+        neg_sub = sub[sub["predicted_sentiment"] == "Negatif"] if cnt > 0 else sub
         pos_c = int((sub["predicted_sentiment"] == "Positif").sum()) if cnt > 0 else 0
-        neg_c = int((sub["predicted_sentiment"] == "Negatif").sum()) if cnt > 0 else 0
+        neg_c = len(neg_sub)
         nss = round(((pos_c - neg_c) / cnt) * 100.0, 1) if cnt > 0 else 0.0
+        focus_txt, n_ev = extract_batch_aspect_focus(neg_sub, pref)
         rows.append({
             "Kategori Aspek ABSA": label,
             "Total Mention": cnt,
             "Positif": pos_c,
             "Negatif": neg_c,
             "Skor NSS (%)": nss,
-            "Prioritas Perbaikan": _priority_status(nss) if cnt > 0 else "Tidak Terdeteksi",
+            "Prioritas Perbaikan": _priority_status(nss, focus_txt, n_ev) if cnt > 0 else "Tidak Terdeteksi",
         })
     return pd.DataFrame(rows).sort_values("Skor NSS (%)", ascending=True)
 
@@ -1174,8 +1322,8 @@ def main():
             if df_daily_sub is not None and not df_daily_sub.empty:
                 st.markdown("#### Prioritas Perbaikan Aspek ABSA bagi Pengembang (Periode Terpilih)")
                 st.caption(
-                    "Diurutkan dari skor Net Sentiment Score (NSS) terendah untuk membantu pengembang "
-                    "menentukan aspek layanan yang paling mendesak ditingkatkan."
+                    "Diurutkan dari skor Net Sentiment Score (NSS) terendah beserta pemetaan empiris bagian spesifik "
+                    "yang paling banyak dikeluhkan pengguna pada aplikasi dan rentang tanggal terpilih."
                 )
                 app_opts_prio = ["Semua Aplikasi"] + sorted(list(df_daily_sub["app_name"].unique()))
                 prio_app_choice = st.selectbox(
@@ -1184,9 +1332,33 @@ def main():
                     key="dash_prio_app_filter",
                 )
                 _, _, _, df_priority = compute_dashboard_period_tables(
-                    df_daily_sub, priority_app=str(prio_app_choice)
+                    df_daily_sub,
+                    priority_app=str(prio_app_choice),
+                    start_d=start_d,
+                    end_d=end_d,
                 )
-                st.dataframe(df_priority, use_container_width=True, hide_index=True)
+                st.dataframe(
+                    df_priority,
+                    use_container_width=True,
+                    hide_index=True,
+                    column_config={
+                        "Kategori Aspek ABSA": st.column_config.TextColumn("Kategori Aspek ABSA", width="medium"),
+                        "Total Mention": st.column_config.NumberColumn("Total Mention", format="%d", width="small"),
+                        "Positif": st.column_config.NumberColumn("Positif", format="%d", width="small"),
+                        "Negatif": st.column_config.NumberColumn("Negatif", format="%d", width="small"),
+                        "Skor NSS (%)": st.column_config.NumberColumn("Skor NSS (%)", format="%.1f", width="small"),
+                        "Prioritas Perbaikan": st.column_config.TextColumn(
+                            "Prioritas & Bagian yang Perlu Diperbaiki", width="large"
+                        ),
+                    },
+                )
+                urgent_rows = df_priority[df_priority["Skor NSS (%)"] <= 30.0]
+                if not urgent_rows.empty:
+                    bullet_lines = [
+                        f"- **{r['Kategori Aspek ABSA']}** (`NSS {r['Skor NSS (%)']:+.1f}%`): {r['Prioritas Perbaikan']}"
+                        for _, r in urgent_rows.iterrows()
+                    ]
+                    st.markdown("**Ringkasan Fokus Pengembangan Empiris:**\n" + "\n".join(bullet_lines))
 
             if "top_thumbs_complaints" in bench or (df_dated_comp is not None and not df_dated_comp.empty):
                 # ── Tabel 3 (Full Width — Atas) ───────────────────────────────
@@ -1835,8 +2007,22 @@ def main():
                                 )
 
                             st.markdown("**Prioritas Perbaikan ABSA (Berdasarkan Periode Terpilih):**")
-                            st.caption("Membantu pengembang melihat kategori aspek dengan skor NSS terendah dari ulasan pada periode ini.")
-                            st.dataframe(compute_batch_absa_priority(df_res), use_container_width=True, hide_index=True)
+                            st.caption("Membantu pengembang memetakan bagian spesifik yang paling mendesak diperbaiki dari hasil prediksi CSV ini.")
+                            st.dataframe(
+                                compute_batch_absa_priority(df_res),
+                                use_container_width=True,
+                                hide_index=True,
+                                column_config={
+                                    "Kategori Aspek ABSA": st.column_config.TextColumn("Kategori Aspek ABSA", width="medium"),
+                                    "Total Mention": st.column_config.NumberColumn("Total Mention", format="%d", width="small"),
+                                    "Positif": st.column_config.NumberColumn("Positif", format="%d", width="small"),
+                                    "Negatif": st.column_config.NumberColumn("Negatif", format="%d", width="small"),
+                                    "Skor NSS (%)": st.column_config.NumberColumn("Skor NSS (%)", format="%.1f", width="small"),
+                                    "Prioritas Perbaikan": st.column_config.TextColumn(
+                                        "Prioritas & Bagian yang Perlu Diperbaiki", width="large"
+                                    ),
+                                },
+                            )
 
                             st.markdown("**Preview 25 Baris Hasil Prediksi:**")
                             st.dataframe(df_res.head(25), use_container_width=True)
