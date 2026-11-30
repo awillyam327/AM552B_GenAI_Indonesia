@@ -8,6 +8,7 @@ untuk kebutuhan presentasi penelitian. Seluruh logika prediksi dan keluaran data
 """
 
 from datetime import date, timedelta
+import html
 import importlib
 import json
 import os
@@ -323,6 +324,55 @@ html, body, [class*="css"] {
     border-top: 1px solid rgba(59, 105, 152, 0.25);
     margin-top: 32px;
 }
+/* ── Tabel Prioritas Perbaikan ABSA (Text-Wrap Penuh) ── */
+.prio-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    border-radius: 8px;
+    margin: 6px 0 14px 0;
+}
+.prio-wrap-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.87rem;
+    color: inherit;
+}
+.prio-wrap-table th {
+    background-color: rgba(148, 163, 184, 0.12);
+    text-align: left;
+    padding: 10px 12px;
+    font-weight: 600;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.28);
+    white-space: nowrap;
+}
+.prio-wrap-table td {
+    padding: 10px 12px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+    vertical-align: top;
+}
+.prio-wrap-table tr:last-child td {
+    border-bottom: none;
+}
+.prio-wrap-table th.num, .prio-wrap-table td.num {
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+.prio-wrap-table td.aspect-col {
+    min-width: 210px;
+    font-weight: 500;
+}
+.prio-wrap-table td.prio-detail {
+    white-space: normal;
+    word-wrap: break-word;
+    overflow-wrap: anywhere;
+    line-height: 1.45;
+    min-width: 320px;
+}
+.nss-neg { color: #e06c75; font-weight: 700; }
+.nss-mid { color: #d4a037; font-weight: 700; }
+.nss-pos { color: #3ba578; font-weight: 700; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -816,6 +866,49 @@ def compute_batch_absa_priority(df_res: pd.DataFrame) -> pd.DataFrame:
             "Prioritas Perbaikan": _priority_status(nss, focus_txt, n_ev) if cnt > 0 else "Tidak Terdeteksi",
         })
     return pd.DataFrame(rows).sort_values("Skor NSS (%)", ascending=True)
+
+
+def render_priority_table_html(df_priority: pd.DataFrame) -> None:
+    """Merender tabel prioritas perbaikan ABSA dengan text-wrap penuh agar keterangan tidak terpotong."""
+    if df_priority is None or df_priority.empty:
+        st.info("Belum ada data aspek terdeteksi untuk periode/filter ini.")
+        return
+
+    body_rows: List[str] = []
+    for _, row in df_priority.iterrows():
+        aspek = html.escape(str(row["Kategori Aspek ABSA"]))
+        total_m = int(row["Total Mention"])
+        pos_m = int(row["Positif"])
+        neg_m = int(row["Negatif"])
+        nss_val = float(row["Skor NSS (%)"])
+        prio_txt = html.escape(str(row["Prioritas Perbaikan"]))
+        nss_cls = "nss-neg" if nss_val < 0 else ("nss-mid" if nss_val <= 30.0 else "nss-pos")
+        body_rows.append(
+            "<tr>"
+            f"<td class=\"aspect-col\">{aspek}</td>"
+            f"<td class=\"num\">{total_m:,}</td>"
+            f"<td class=\"num\">{pos_m:,}</td>"
+            f"<td class=\"num\">{neg_m:,}</td>"
+            f"<td class=\"num {nss_cls}\">{nss_val:+.1f}%</td>"
+            f"<td class=\"prio-detail\">{prio_txt}</td>"
+            "</tr>"
+        )
+
+    table_html = (
+        '<div class="prio-table-wrap">'
+        '<table class="prio-wrap-table">'
+        "<thead><tr>"
+        "<th>Kategori Aspek ABSA</th>"
+        '<th class="num">Total Mention</th>'
+        '<th class="num">Positif</th>'
+        '<th class="num">Negatif</th>'
+        '<th class="num">Skor NSS (%)</th>'
+        "<th>Prioritas &amp; Bagian yang Perlu Diperbaiki</th>"
+        "</tr></thead>"
+        f"<tbody>{''.join(body_rows)}</tbody>"
+        "</table></div>"
+    )
+    st.markdown(table_html, unsafe_allow_html=True)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -1337,28 +1430,7 @@ def main():
                     start_d=start_d,
                     end_d=end_d,
                 )
-                st.dataframe(
-                    df_priority,
-                    use_container_width=True,
-                    hide_index=True,
-                    column_config={
-                        "Kategori Aspek ABSA": st.column_config.TextColumn("Kategori Aspek ABSA", width="medium"),
-                        "Total Mention": st.column_config.NumberColumn("Total Mention", format="%d", width="small"),
-                        "Positif": st.column_config.NumberColumn("Positif", format="%d", width="small"),
-                        "Negatif": st.column_config.NumberColumn("Negatif", format="%d", width="small"),
-                        "Skor NSS (%)": st.column_config.NumberColumn("Skor NSS (%)", format="%.1f", width="small"),
-                        "Prioritas Perbaikan": st.column_config.TextColumn(
-                            "Prioritas & Bagian yang Perlu Diperbaiki", width="large"
-                        ),
-                    },
-                )
-                urgent_rows = df_priority[df_priority["Skor NSS (%)"] <= 30.0]
-                if not urgent_rows.empty:
-                    bullet_lines = [
-                        f"- **{r['Kategori Aspek ABSA']}** (`NSS {r['Skor NSS (%)']:+.1f}%`): {r['Prioritas Perbaikan']}"
-                        for _, r in urgent_rows.iterrows()
-                    ]
-                    st.markdown("**Ringkasan Fokus Pengembangan Empiris:**\n" + "\n".join(bullet_lines))
+                render_priority_table_html(df_priority)
 
             if "top_thumbs_complaints" in bench or (df_dated_comp is not None and not df_dated_comp.empty):
                 # ── Tabel 3 (Full Width — Atas) ───────────────────────────────
@@ -2008,21 +2080,7 @@ def main():
 
                             st.markdown("**Prioritas Perbaikan ABSA (Berdasarkan Periode Terpilih):**")
                             st.caption("Membantu pengembang memetakan bagian spesifik yang paling mendesak diperbaiki dari hasil prediksi CSV ini.")
-                            st.dataframe(
-                                compute_batch_absa_priority(df_res),
-                                use_container_width=True,
-                                hide_index=True,
-                                column_config={
-                                    "Kategori Aspek ABSA": st.column_config.TextColumn("Kategori Aspek ABSA", width="medium"),
-                                    "Total Mention": st.column_config.NumberColumn("Total Mention", format="%d", width="small"),
-                                    "Positif": st.column_config.NumberColumn("Positif", format="%d", width="small"),
-                                    "Negatif": st.column_config.NumberColumn("Negatif", format="%d", width="small"),
-                                    "Skor NSS (%)": st.column_config.NumberColumn("Skor NSS (%)", format="%.1f", width="small"),
-                                    "Prioritas Perbaikan": st.column_config.TextColumn(
-                                        "Prioritas & Bagian yang Perlu Diperbaiki", width="large"
-                                    ),
-                                },
-                            )
+                            render_priority_table_html(compute_batch_absa_priority(df_res))
 
                             st.markdown("**Preview 25 Baris Hasil Prediksi:**")
                             st.dataframe(df_res.head(25), use_container_width=True)
