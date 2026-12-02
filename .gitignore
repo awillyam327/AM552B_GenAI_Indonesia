@@ -44,5 +44,6 @@ Thumbs.db
 # Scraper temporary checkpoints
 dataset/checkpoints/
 
-# Course reference file (local only)
+# Course reference & local report files (local only)
 PANDUAN_TEKNIS_LENGKAP_AM552.pdf
+Laporan Project Akhir_Kelompok 2.docx
