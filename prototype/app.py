@@ -386,6 +386,7 @@ def get_model_artifact():
 
 
 AUDIT_JSON_PATH = os.path.join(ROOT_DIR, "05_evaluation", "audit_results.json")
+BINARY_ABLATION_JSON_PATH = os.path.join(ROOT_DIR, "models", "binary_ablation_results.json")
 DAILY_METRICS_PATH = os.path.join(ROOT_DIR, "models", "dashboard_daily_metrics.csv")
 DATED_COMPLAINTS_PATH = os.path.join(ROOT_DIR, "models", "dashboard_dated_complaints.csv")
 COPILOT_ANALYSIS_PATH = os.path.join(ROOT_DIR, "models", "copilot_excellence_analysis.json")
@@ -490,6 +491,14 @@ def get_benchmark_summary():
 def get_audit_summary():
     if os.path.exists(AUDIT_JSON_PATH):
         with open(AUDIT_JSON_PATH, "r", encoding="utf-8") as f:
+            return json.load(f)
+    return None
+
+
+@st.cache_data(show_spinner=False)
+def get_binary_ablation_summary() -> Optional[Dict[str, Any]]:
+    if os.path.exists(BINARY_ABLATION_JSON_PATH):
+        with open(BINARY_ABLATION_JSON_PATH, "r", encoding="utf-8") as f:
             return json.load(f)
     return None
 
@@ -1028,6 +1037,56 @@ def plot_model_comparison(df_models: pd.DataFrame) -> Any:
     ))
     fig.update_layout(barmode="group", yaxis_range=[0, 1.08], yaxis_title="Skor Evaluasi")
     fig.update_xaxes(tickangle=-18)
+    return _style_plotly_fig(fig, height=360, show_legend=True)
+
+
+def plot_ablation_3class_vs_binary(ablation_data: Optional[Dict[str, Any]]) -> Any:
+    """Grafik batang perbandingan Tuned Logistic Regression: 3-Kelas vs 2-Kelas Biner."""
+    metrics_labels = ["Macro F1", "Balanced Accuracy", "ROC-AUC", "MCC", "Accuracy"]
+    vals_3c = [0.6502, 0.6986, 0.8831, 0.6745, 0.8410]
+    vals_bin = [0.9205, 0.9329, 0.9700, 0.8426, 0.9374]
+
+    if ablation_data:
+        three_ref = ablation_data.get("three_class_reference", [])
+        bin_ref = ablation_data.get("binary_model_comparison", [])
+        lr_3c = next((m for m in three_ref if "Logistic Regression" in m.get("model_name", "")), None)
+        lr_bin = next((m for m in bin_ref if "Logistic Regression" in m.get("model_name", "")), None)
+        if lr_3c:
+            vals_3c = [
+                float(lr_3c.get("test_macro_f1", 0.6502)),
+                float(lr_3c.get("test_balanced_acc", 0.6986)),
+                float(lr_3c.get("test_roc_auc", 0.8831)),
+                float(lr_3c.get("test_mcc", 0.6745)),
+                float(lr_3c.get("test_accuracy", 0.8410)),
+            ]
+        if lr_bin and "test" in lr_bin:
+            t = lr_bin["test"]
+            vals_bin = [
+                float(t.get("macro_f1", 0.9205)),
+                float(t.get("balanced_accuracy", 0.9329)),
+                float(t.get("roc_auc", 0.9700)),
+                float(t.get("mcc", 0.8426)),
+                float(t.get("accuracy", 0.9374)),
+            ]
+
+    fig = go.Figure()
+    fig.add_trace(go.Bar(
+        name="3-Kelas (+Netral Bintang 3, N=14.245 uji)",
+        x=metrics_labels,
+        y=vals_3c,
+        marker_color=BLUE_LIGHT,
+        text=[f"{v:.4f}" for v in vals_3c],
+        textposition="outside",
+    ))
+    fig.add_trace(go.Bar(
+        name="2-Kelas Biner (Tanpa Netral, N=13.698 uji)",
+        x=metrics_labels,
+        y=vals_bin,
+        marker_color=BLUE_PRIMARY,
+        text=[f"{v:.4f}" for v in vals_bin],
+        textposition="outside",
+    ))
+    fig.update_layout(barmode="group", yaxis_range=[0, 1.12], yaxis_title="Skor Evaluasi")
     return _style_plotly_fig(fig, height=360, show_legend=True)
 
 
@@ -2383,25 +2442,173 @@ def main():
 
         st.markdown("---")
 
-        # ── Daftar 4 Kategori Aspek ABSA ─────────────────────────────────────
+        # ── Uji Ablasi Kelas Netral: 3-Kelas vs 2-Kelas Biner ────────────────
         st.markdown(
-            '<h4><i class="fa-solid fa-layer-group h4-icon"></i> Daftar 4 Kategori Aspek ABSA</h4>',
+            '<h4><i class="fa-solid fa-code-compare h4-icon"></i> Uji Ablasi Kelas Netral: 3-Kelas vs 2-Kelas Biner (Positif vs Negatif)</h4>',
+            unsafe_allow_html=True,
+        )
+        ablation = get_binary_ablation_summary()
+        ab_ds = ablation.get("dataset", {}) if ablation else {}
+        ab_models = ablation.get("binary_model_comparison", []) if ablation else []
+        ab_lr = next((m for m in ab_models if "Logistic Regression" in m.get("model_name", "")), None)
+        ab_lr_test = ab_lr.get("test", {}) if ab_lr else {}
+
+        bin_macro_f1 = float(ab_lr_test.get("macro_f1", 0.9205))
+        bin_bal_acc = float(ab_lr_test.get("balanced_accuracy", 0.9329))
+        bin_roc_auc = float(ab_lr_test.get("roc_auc", 0.9700))
+        bin_acc = float(ab_lr_test.get("accuracy", 0.9374))
+        bin_per_cls = ab_lr_test.get("per_class", {})
+        bin_neg_rec = float(bin_per_cls.get("0_Negative", {}).get("recall", 0.9236)) * 100
+        bin_pos_rec = float(bin_per_cls.get("1_Positive", {}).get("recall", 0.9421)) * 100
+
+        st.markdown(
+            f'<div class="info-panel-clean">'
+            f'<i class="fa-solid fa-circle-info"></i><b>Disclaimer Metodologis (Take-Out Netral):</b> '
+            f'Pada korpus awal (71.221 ulasan), kelas <b>Netral (Bintang 3)</b> hanya berjumlah '
+            f'<b>{ab_ds.get("neutral_star3_dropped", 2733):,}</b> ulasan (<b>{ab_ds.get("neutral_pct", 3.84):.2f}%</b>) '
+            f'dan bersifat ambigu (campuran pujian dan keluhan). Ketika dievaluasi pada skema biner '
+            f'<b>Positif (Bintang 4–5) vs Negatif (Bintang 1–2)</b> tanpa kelas Netral '
+            f'(<b>N = {ab_ds.get("binary_rows", 68488):,}</b> ulasan; Data Uji = <b>{ab_ds.get("test_rows_20pct", 13698):,}</b>), '
+            f'kinerja <b>Tuned Logistic Regression (C=2,0, Balanced)</b> melonjak signifikan pada polaritas biner '
+            f'(<i>model interaktif pada menu Analisis Ulasan tetap mempertahankan mode 3-kelas untuk menjaga deteksi ekspresi netral seperti "lumayan"/"not bad"</i>).'
+            f'</div>',
+            unsafe_allow_html=True,
+        )
+
+        ab_c1, ab_c2, ab_c3, ab_c4 = st.columns(4)
+        with ab_c1:
+            st.markdown(
+                f'<div class="metric-card-clean">'
+                f'<div class="metric-card-label">Binary Macro F1</div>'
+                f'<div class="metric-card-value">{bin_macro_f1:.3f}</div>'
+                f'<div class="metric-card-note">Naik +{bin_macro_f1 - test_macro_f1:.3f} vs 3-kelas</div>'
+                f'</div>',
+                unsafe_allow_html=True,
+            )
+        with ab_c2:
+            st.markdown(
+                f'<div class="metric-card-clean">'
+                f'<div class="metric-card-label">Binary Balanced Acc</div>'
+                f'<div class="metric-card-value">{bin_bal_acc:.3f}</div>'
+                f'<div class="metric-card-note">Neg {bin_neg_rec:.1f}% · Pos {bin_pos_rec:.1f}%</div>'
+                f'</div>',
+                unsafe_allow_html=True,
+            )
+        with ab_c3:
+            st.markdown(
+                f'<div class="metric-card-clean">'
+                f'<div class="metric-card-label">Binary ROC-AUC</div>'
+                f'<div class="metric-card-value">{bin_roc_auc:.3f}</div>'
+                f'<div class="metric-card-note">Pemisahan polaritas sangat tajam</div>'
+                f'</div>',
+                unsafe_allow_html=True,
+            )
+        with ab_c4:
+            st.markdown(
+                f'<div class="metric-card-clean">'
+                f'<div class="metric-card-label">Binary Accuracy</div>'
+                f'<div class="metric-card-value">{bin_acc * 100:.1f}%</div>'
+                f'<div class="metric-card-note">Unggul atas Dummy 74,2%</div>'
+                f'</div>',
+                unsafe_allow_html=True,
+            )
+
+        if HAS_PLOTLY:
+            st.plotly_chart(plot_ablation_3class_vs_binary(ablation), use_container_width=True)
+
+        if ab_models:
+            ab_table_rows = []
+            for m in ab_models:
+                mt = m.get("test", {})
+                ab_table_rows.append({
+                    "Model Uji Biner (N = 13.698)": m.get("model_name", "-"),
+                    "Test Macro F1": round(float(mt.get("macro_f1", 0.0)), 4),
+                    "Balanced Acc": round(float(mt.get("balanced_accuracy", 0.0)), 4),
+                    "ROC-AUC": round(float(mt.get("roc_auc", 0.0)), 4),
+                    "MCC": round(float(mt.get("mcc", 0.0)), 4),
+                    "Accuracy": round(float(mt.get("accuracy", 0.0)), 4),
+                })
+            st.dataframe(pd.DataFrame(ab_table_rows), use_container_width=True, hide_index=True)
+
+        ab_aud = ablation.get("binary_lr_audits", {}) if ablation else {}
+        if ab_aud:
+            unseen_b = ab_aud.get("unseen_text_0pct_overlap", {}).get("metrics", {})
+            sub5_b = ab_aud.get("substantive_ge5_words", {}).get("metrics", {})
+            loao_b = ab_aud.get("leave_one_app_out", {})
+            perm_b = ab_aud.get("permutation_sanity_test", {})
+            st.caption(
+                f"Audit Anti-Leakage Model Biner: Unseen Text 0% overlap Macro F1 **{unseen_b.get('macro_f1', 0.9003):.4f}** "
+                f"(ROC-AUC **{unseen_b.get('roc_auc', 0.9604):.4f}**) · Ulasan >=5 kata Macro F1 **{sub5_b.get('macro_f1', 0.9014):.4f}** · "
+                f"LOAO Rata-rata Macro F1 **{loao_b.get('avg_macro_f1', 0.8624):.4f}** (ROC-AUC **{loao_b.get('avg_roc_auc', 0.9430):.4f}**) · "
+                f"Permutation Test ROC-AUC turun ke **{perm_b.get('roc_auc', 0.4146):.4f}**."
+            )
+
+        st.markdown("---")
+
+        # ── Daftar 4 Kategori Aspek ABSA + Landasan Ilmiah (2022–2025) ───────
+        st.markdown(
+            '<h4><i class="fa-solid fa-layer-group h4-icon"></i> Daftar 4 Kategori Aspek ABSA &amp; Landasan Ilmiah (2022–2025)</h4>',
             unsafe_allow_html=True,
         )
         aspects = [
-            ("fa-bullseye", "A1: Akurasi & Kecerdasan AI",          "Kecerdasan, halusinasi, kualitas jawaban, serta ketepatan solusi."),
-            ("fa-coins",    "A2: Harga & Limitasi Kuota",           "Biaya langganan, limit penggunaan gratis, paket berbayar, dan iklan."),
-            ("fa-bolt",     "A3: Performa, UI/UX & Server",         "Kecepatan respons, kestabilan server, bug, serta kenyamanan tampilan."),
-            ("fa-globe",    "A4: Bahasa Indonesia & Konteks Lokal", "Kualitas bahasa Indonesia, terjemahan, serta pemahaman konteks lokal."),
+            (
+                "fa-bullseye",
+                "A1: Akurasi & Kecerdasan AI",
+                "Kecerdasan, halusinasi, ketepatan nalar, serta kualitas solusi.",
+                "Teori: Kualitas layanan AI (Model Kano) & evaluasi halusinasi antar-platform GenAI.",
+                [
+                    ("Young et al. (2024)", "https://doi.org/10.1007/s11628-024-00566-y"),
+                    ("Chelli et al. (2024)", "https://doi.org/10.2196/53164"),
+                ],
+            ),
+            (
+                "fa-coins",
+                "A2: Harga & Limitasi Kuota",
+                "Biaya langganan, limit kuota gratis, paket berbayar, serta keluhan paywall.",
+                "Teori: Strategi monetisasi freemium, perceived value, & willingness to pay (WTP).",
+                [
+                    ("Jo (2025)", "https://doi.org/10.1080/10447318.2024.2307692"),
+                    ("Tyrväinen & Karjaluoto (2024)", "https://doi.org/10.1016/j.ijinfomgt.2024.102787"),
+                    ("Ashilah et al. (2025)", "https://doi.org/10.34190/ejel.23.1.3894"),
+                ],
+            ),
+            (
+                "fa-bolt",
+                "A3: Performa, UI/UX & Server",
+                "Kecepatan respons, server sibuk, bug pasca-update, iklan, serta stabilitas UI.",
+                "Teori: Taksonomi app review mining (usability, performa, bug, crash, & update).",
+                [
+                    ("Dąbrowski et al. (2022)", "https://doi.org/10.1007/s10664-021-10065-7"),
+                    ("Tang et al. (2024)", "https://doi.org/10.1007/s10664-024-10489-x"),
+                ],
+            ),
+            (
+                "fa-globe",
+                "A4: Bahasa Indonesia & Konteks Lokal",
+                "Keluwasan bahasa Indonesia, terjemahan, bahasa gaul, serta konteks lokal.",
+                "Teori: Kesenjangan performa multilingual LLM & pemahaman budaya Indonesia.",
+                [
+                    ("Arifin et al. (2025)", "https://doi.org/10.1080/1358684X.2024.2418132"),
+                    ("Koto et al. (2023)", "https://doi.org/10.18653/v1/2023.emnlp-main.760"),
+                    ("Lai et al. (2023)", "https://doi.org/10.18653/v1/2023.findings-emnlp.878"),
+                ],
+            ),
         ]
         col_asp1, col_asp2 = st.columns(2)
-        for idx, (fa_name, label, desc) in enumerate(aspects):
+        for idx, (fa_name, label, desc, theory_note, refs_list) in enumerate(aspects):
             target_col = col_asp1 if idx % 2 == 0 else col_asp2
+            links_html = " &middot; ".join(
+                f'<a href="{doi_url}" target="_blank" rel="noopener noreferrer" '
+                f'style="color:#2B547E;text-decoration:underline;font-weight:600;">{cite_lbl}</a>'
+                for cite_lbl, doi_url in refs_list
+            )
             with target_col:
                 st.markdown(
                     f'<div class="aspect-card-clean">'
                     f'<div class="aspect-card-title"><i class="fa-solid {fa_name}"></i>{label}</div>'
                     f'<p class="aspect-card-desc">{desc}</p>'
+                    f'<p style="font-size:0.78rem;margin:6px 0 4px 0;opacity:0.88;">{theory_note}</p>'
+                    f'<div style="font-size:0.77rem;line-height:1.45;"><b>Rujukan DOI:</b> {links_html}</div>'
                     f'</div>',
                     unsafe_allow_html=True,
                 )

@@ -1,0 +1,461 @@
+{
+  "dataset": {
+    "raw_rows": 71221,
+    "neutral_star3_dropped": 2733,
+    "neutral_pct": 3.84,
+    "binary_rows": 68488,
+    "negative_rows": 17677,
+    "negative_pct": 25.81,
+    "positive_rows": 50811,
+    "positive_pct": 74.19,
+    "train_rows_80pct": 54790,
+    "test_rows_20pct": 13698,
+    "review_id_overlap": 0
+  },
+  "three_class_reference": [
+    {
+      "model_name": "0. DummyClassifier (Most Frequent Baseline)",
+      "role": "Batas Bawah Statistik",
+      "train_accuracy": 0.7134,
+      "test_accuracy": 0.7134,
+      "train_macro_f1": 0.2776,
+      "test_macro_f1": 0.2776,
+      "test_weighted_f1": 0.5941,
+      "test_balanced_acc": 0.3333,
+      "test_mcc": 0.0,
+      "test_roc_auc": 0.5
+    },
+    {
+      "model_name": "1. Logistic Regression (Tuned C=0.5)",
+      "role": "Model Pembanding Dasar (Baseline Bab 4.1)",
+      "train_accuracy": 0.8745,
+      "test_accuracy": 0.841,
+      "train_macro_f1": 0.738,
+      "test_macro_f1": 0.6502,
+      "test_weighted_f1": 0.8642,
+      "test_balanced_acc": 0.6986,
+      "test_mcc": 0.6745,
+      "test_roc_auc": 0.8831
+    },
+    {
+      "model_name": "2. Complement Naive Bayes (Tuned alpha=0.2)",
+      "role": "Model Alternatif 1 (Probabilistic NLP)",
+      "train_accuracy": 0.8679,
+      "test_accuracy": 0.8538,
+      "train_macro_f1": 0.6363,
+      "test_macro_f1": 0.5803,
+      "test_weighted_f1": 0.8467,
+      "test_balanced_acc": 0.6109,
+      "test_mcc": 0.6882,
+      "test_roc_auc": 0.8711
+    },
+    {
+      "model_name": "3. Calibrated LinearSVC (C=0.5, Balanced Margin)",
+      "role": "Model Alternatif 2 (Large-Margin Classifier)",
+      "train_accuracy": 0.9244,
+      "test_accuracy": 0.9037,
+      "train_macro_f1": 0.6277,
+      "test_macro_f1": 0.6036,
+      "test_weighted_f1": 0.8864,
+      "test_balanced_acc": 0.6122,
+      "test_mcc": 0.7662,
+      "test_roc_auc": 0.8839
+    }
+  ],
+  "binary_model_comparison": [
+    {
+      "model_name": "0. DummyClassifier (Most Frequent Baseline)",
+      "train_accuracy": 0.7419,
+      "train_macro_f1": 0.4259,
+      "cv_macro_f1": null,
+      "test": {
+        "accuracy": 0.7419,
+        "balanced_accuracy": 0.5,
+        "macro_f1": 0.4259,
+        "weighted_f1": 0.6319,
+        "macro_precision": 0.3709,
+        "macro_recall": 0.5,
+        "mcc": 0.0,
+        "roc_auc": 0.5,
+        "pr_auc": 0.7419,
+        "per_class": {
+          "0_Negative": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "1_Positive": {
+            "precision": 0.7419,
+            "recall": 1.0,
+            "f1": 0.8518
+          }
+        }
+      }
+    },
+    {
+      "model_name": "1. Tuned Logistic Regression (C=2.0, Balanced)",
+      "best_params": {
+        "clf__C": 2.0
+      },
+      "train_accuracy": 0.9518,
+      "train_macro_f1": 0.9388,
+      "cv_macro_f1": 0.9159,
+      "test": {
+        "accuracy": 0.9374,
+        "balanced_accuracy": 0.9329,
+        "macro_f1": 0.9205,
+        "weighted_f1": 0.9382,
+        "macro_precision": 0.91,
+        "macro_recall": 0.9329,
+        "mcc": 0.8426,
+        "roc_auc": 0.97,
+        "pr_auc": 0.9859,
+        "per_class": {
+          "0_Negative": {
+            "precision": 0.8474,
+            "recall": 0.9236,
+            "f1": 0.8839
+          },
+          "1_Positive": {
+            "precision": 0.9726,
+            "recall": 0.9421,
+            "f1": 0.9571
+          }
+        }
+      }
+    },
+    {
+      "model_name": "2. Complement Naive Bayes (alpha=1.0)",
+      "best_params": {
+        "clf__alpha": 1.0
+      },
+      "train_accuracy": 0.9007,
+      "train_macro_f1": 0.8807,
+      "cv_macro_f1": 0.871,
+      "test": {
+        "accuracy": 0.8914,
+        "balanced_accuracy": 0.9082,
+        "macro_f1": 0.8701,
+        "weighted_f1": 0.8955,
+        "macro_precision": 0.8497,
+        "macro_recall": 0.9082,
+        "mcc": 0.7556,
+        "roc_auc": 0.9646,
+        "pr_auc": 0.9844,
+        "per_class": {
+          "0_Negative": {
+            "precision": 0.7216,
+            "recall": 0.9429,
+            "f1": 0.8176
+          },
+          "1_Positive": {
+            "precision": 0.9777,
+            "recall": 0.8735,
+            "f1": 0.9227
+          }
+        }
+      }
+    },
+    {
+      "model_name": "3. Calibrated LinearSVC (C=0.5, Balanced Margin)",
+      "best_params": {
+        "clf__C": 0.5
+      },
+      "train_accuracy": 0.9638,
+      "train_macro_f1": 0.9526,
+      "cv_macro_f1": null,
+      "test": {
+        "accuracy": 0.9393,
+        "balanced_accuracy": 0.9163,
+        "macro_f1": 0.9201,
+        "weighted_f1": 0.9391,
+        "macro_precision": 0.924,
+        "macro_recall": 0.9163,
+        "mcc": 0.8403,
+        "roc_auc": 0.9696,
+        "pr_auc": 0.9853,
+        "per_class": {
+          "0_Negative": {
+            "precision": 0.8933,
+            "recall": 0.8688,
+            "f1": 0.8809
+          },
+          "1_Positive": {
+            "precision": 0.9548,
+            "recall": 0.9639,
+            "f1": 0.9593
+          }
+        }
+      }
+    }
+  ],
+  "binary_lr_confusion_matrix": {
+    "labels": [
+      "0_Negative",
+      "1_Positive"
+    ],
+    "raw_counts": [
+      [
+        3266,
+        270
+      ],
+      [
+        588,
+        9574
+      ]
+    ],
+    "row_normalized_pct": [
+      [
+        92.36,
+        7.64
+      ],
+      [
+        5.79,
+        94.21
+      ]
+    ]
+  },
+  "binary_lr_per_app": [
+    {
+      "app_name": "ChatGPT (OpenAI)",
+      "n_test": 4260,
+      "macro_f1": 0.89,
+      "accuracy": 0.9559,
+      "balanced_accuracy": 0.9105,
+      "roc_auc": 0.9568,
+      "mcc": 0.7817
+    },
+    {
+      "app_name": "Google Gemini",
+      "n_test": 2418,
+      "macro_f1": 0.8902,
+      "accuracy": 0.9429,
+      "balanced_accuracy": 0.9009,
+      "roc_auc": 0.9427,
+      "mcc": 0.7809
+    },
+    {
+      "app_name": "Character.AI",
+      "n_test": 2298,
+      "macro_f1": 0.7742,
+      "accuracy": 0.9164,
+      "balanced_accuracy": 0.7441,
+      "roc_auc": 0.8612,
+      "mcc": 0.5571
+    },
+    {
+      "app_name": "Perplexity - Ask Anything",
+      "n_test": 1559,
+      "macro_f1": 0.8848,
+      "accuracy": 0.9634,
+      "balanced_accuracy": 0.9054,
+      "roc_auc": 0.9517,
+      "mcc": 0.7711
+    },
+    {
+      "app_name": "Microsoft Copilot",
+      "n_test": 1066,
+      "macro_f1": 0.8242,
+      "accuracy": 0.9568,
+      "balanced_accuracy": 0.8581,
+      "roc_auc": 0.9269,
+      "mcc": 0.6523
+    },
+    {
+      "app_name": "DeepSeek - AI Assistant",
+      "n_test": 998,
+      "macro_f1": 0.8314,
+      "accuracy": 0.8517,
+      "balanced_accuracy": 0.8644,
+      "roc_auc": 0.9308,
+      "mcc": 0.6794
+    },
+    {
+      "app_name": "Claude by Anthropic",
+      "n_test": 760,
+      "macro_f1": 0.8941,
+      "accuracy": 0.9118,
+      "balanced_accuracy": 0.9196,
+      "roc_auc": 0.9633,
+      "mcc": 0.7956
+    },
+    {
+      "app_name": "Poe - Fast AI Chat",
+      "n_test": 339,
+      "macro_f1": 0.7625,
+      "accuracy": 0.9351,
+      "balanced_accuracy": 0.8419,
+      "roc_auc": 0.8539,
+      "mcc": 0.5456
+    }
+  ],
+  "binary_lr_latency_ms_per_review": 0.034,
+  "binary_lr_audits": {
+    "zero_id_overlap": true,
+    "unseen_text_0pct_overlap": {
+      "n_rows": 7630,
+      "metrics": {
+        "accuracy": 0.9017,
+        "balanced_accuracy": 0.9073,
+        "macro_f1": 0.9003,
+        "weighted_f1": 0.9023,
+        "macro_precision": 0.8979,
+        "macro_recall": 0.9073,
+        "mcc": 0.8052,
+        "roc_auc": 0.9604,
+        "pr_auc": 0.9704,
+        "per_class": {
+          "0_Negative": {
+            "precision": 0.8416,
+            "recall": 0.9412,
+            "f1": 0.8886
+          },
+          "1_Positive": {
+            "precision": 0.9541,
+            "recall": 0.8735,
+            "f1": 0.912
+          }
+        }
+      }
+    },
+    "substantive_ge5_words": {
+      "n_rows": 5834,
+      "metrics": {
+        "accuracy": 0.9014,
+        "balanced_accuracy": 0.9044,
+        "macro_f1": 0.9014,
+        "weighted_f1": 0.9014,
+        "macro_precision": 0.9045,
+        "macro_recall": 0.9044,
+        "mcc": 0.8089,
+        "roc_auc": 0.9604,
+        "pr_auc": 0.9666,
+        "per_class": {
+          "0_Negative": {
+            "precision": 0.8523,
+            "recall": 0.9567,
+            "f1": 0.9015
+          },
+          "1_Positive": {
+            "precision": 0.9567,
+            "recall": 0.8521,
+            "f1": 0.9014
+          }
+        }
+      }
+    },
+    "leave_one_app_out": {
+      "avg_macro_f1": 0.8624,
+      "avg_roc_auc": 0.943,
+      "per_app": [
+        {
+          "held_out_app": "DeepSeek - AI Assistant",
+          "n_train": 63502,
+          "n_test": 4986,
+          "metrics": {
+            "accuracy": 0.8502,
+            "balanced_accuracy": 0.859,
+            "macro_f1": 0.8288,
+            "weighted_f1": 0.8551,
+            "macro_precision": 0.8142,
+            "macro_recall": 0.859,
+            "mcc": 0.6718,
+            "roc_auc": 0.9279,
+            "pr_auc": 0.9701,
+            "per_class": {
+              "0_Negative": {
+                "precision": 0.6821,
+                "recall": 0.8793,
+                "f1": 0.7682
+              },
+              "1_Positive": {
+                "precision": 0.9464,
+                "recall": 0.8387,
+                "f1": 0.8893
+              }
+            }
+          }
+        },
+        {
+          "held_out_app": "Claude by Anthropic",
+          "n_train": 64687,
+          "n_test": 3801,
+          "metrics": {
+            "accuracy": 0.9019,
+            "balanced_accuracy": 0.9069,
+            "macro_f1": 0.8822,
+            "weighted_f1": 0.9045,
+            "macro_precision": 0.8658,
+            "macro_recall": 0.9069,
+            "mcc": 0.7716,
+            "roc_auc": 0.9595,
+            "pr_auc": 0.9835,
+            "per_class": {
+              "0_Negative": {
+                "precision": 0.7643,
+                "recall": 0.9177,
+                "f1": 0.834
+              },
+              "1_Positive": {
+                "precision": 0.9674,
+                "recall": 0.896,
+                "f1": 0.9303
+              }
+            }
+          }
+        },
+        {
+          "held_out_app": "Google Gemini",
+          "n_train": 56398,
+          "n_test": 12090,
+          "metrics": {
+            "accuracy": 0.935,
+            "balanced_accuracy": 0.8903,
+            "macro_f1": 0.8761,
+            "weighted_f1": 0.9361,
+            "macro_precision": 0.8634,
+            "macro_recall": 0.8903,
+            "mcc": 0.7532,
+            "roc_auc": 0.9416,
+            "pr_auc": 0.9847,
+            "per_class": {
+              "0_Negative": {
+                "precision": 0.7575,
+                "recall": 0.8267,
+                "f1": 0.7906
+              },
+              "1_Positive": {
+                "precision": 0.9693,
+                "recall": 0.9539,
+                "f1": 0.9615
+              }
+            }
+          }
+        }
+      ]
+    },
+    "permutation_sanity_test": {
+      "accuracy": 0.4782,
+      "balanced_accuracy": 0.4377,
+      "macro_f1": 0.4283,
+      "weighted_f1": 0.51,
+      "macro_precision": 0.4517,
+      "macro_recall": 0.4377,
+      "mcc": -0.1097,
+      "roc_auc": 0.4146,
+      "pr_auc": 0.6761,
+      "per_class": {
+        "0_Negative": {
+          "precision": 0.2046,
+          "recall": 0.3538,
+          "f1": 0.2593
+        },
+        "1_Positive": {
+          "precision": 0.6987,
+          "recall": 0.5216,
+          "f1": 0.5973
+        }
+      }
+    }
+  }
+}
